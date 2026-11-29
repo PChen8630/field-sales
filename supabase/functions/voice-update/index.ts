@@ -6,7 +6,17 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
 const MODEL = Deno.env.get("VOICE_MODEL") || "claude-haiku-5-5";
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") || "https://pchen8630.github.io").split(",").map((s) => s.trim());
 
-const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: "null" }] });
+// The API allows at most 16 "anyOf / null" fields per schema, and this form has more. So "optional"
+// fields are plain values (empty string = none, 0 = unknown) and clean() turns them back into null.
+const NULLABLE = new WeakSet<object>();
+const nullable = (schema: Record<string, unknown>) => {
+  const c: Record<string, unknown> = { ...schema };
+  if (c.format === "date") { delete c.format; c.description = "YYYY-MM-DD, or an empty string if none"; }
+  else if (c.type === "number") c.description = "0 if unknown";
+  else c.description = "empty string if none";
+  NULLABLE.add(c);
+  return c;
+};
 const STR = { type: "string" };
 const DATE = { type: "string", format: "date" };
 
@@ -118,6 +128,19 @@ function cors(origin: string | null) {
   };
 }
 
+// Turn the "empty" placeholders back into null, following the schema.
+// deno-lint-ignore no-explicit-any
+function clean(v: any, s: any): any {
+  if (!s) return v;
+  if (NULLABLE.has(s)) return v === "" || v === 0 ? null : v;
+  if (s.type === "object" && v && typeof v === "object") {
+    for (const k of Object.keys(s.properties || {})) if (k in v) v[k] = clean(v[k], s.properties[k]);
+    return v;
+  }
+  if (s.type === "array" && Array.isArray(v)) return v.map((x) => clean(x, s.items));
+  return v;
+}
+
 function json(body: unknown, status: number, headers: Record<string, string>) {
   return new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json" } });
 }
@@ -163,12 +186,12 @@ Deno.serve(async (req) => {
     if (response.stop_reason === "max_tokens") return json({ error: "The note was too long for the AI. Try a shorter note." }, 422, h);
     const text = response.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
     let result;
-    try { result = JSON.parse(text); } catch { return json({ error: "The AI answer could not be read. Please try again." }, 502, h); }
+    try { result = clean(JSON.parse(text), SCHEMA); } catch { return json({ error: "The AI answer could not be read. Please try again." }, 502, h); }
     return json({ result, model: MODEL, usage: response.usage }, 200, h);
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return json({ error: "The Anthropic API key is not valid. Check the ANTHROPIC_API_KEY secret." }, 500, h);
     if (e instanceof Anthropic.RateLimitError) return json({ error: "Too many requests right now (or the monthly spend limit was reached). Try again in a minute." }, 429, h);
-    if (e instanceof Anthropic.APIError) return json({ error: `AI service error (${e.status}). Try again.` }, 502, h);
+    if (e instanceof Anthropic.APIError) return json({ error: `AI service error (${e.status}): ${String((e as Error).message || "").replace(/\s+/g, " ").slice(0, 220)}` }, 502, h);
     return json({ error: "Could not reach the AI service." }, 502, h);
   }
 });
