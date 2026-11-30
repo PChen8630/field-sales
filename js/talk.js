@@ -316,7 +316,7 @@
     const updArr = (key, i, patch) => setPlan((o) => ({ ...o, [key]: o[key].map((x, j) => j === i ? { ...x, ...patch } : x) }));
     const inp = (val, f, type) => ({ value: val ?? '', onInput: (e) => f(type === 'num' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value) });
     const dealers = db.customers.slice().sort((a, b) => a.name.localeCompare(b.name));
-    const dealerSelect = (val, f, blankLabel) => html`<select value=${val} onChange=${(e) => f(e.target.value)}><option value="">${blankLabel || '— Choose dealer —'}</option>${dealers.map((c) => html`<option value=${c.id}>${c.name}${c.city ? ' — ' + c.city : ''}</option>`)}</select>`;
+    const dealerSelect = (val, f, blankLabel) => html`<${G.UIX.DealerCombo} value=${val} onChange=${f} allowClear=${true} placeholder=${blankLabel ? blankLabel + ' · or search' : 'Search company, contact, city or phone'} />`;
     const nameOf = (id) => ((db.customers.find((c) => c.id === id) || {}).name || '?');
 
     let body, footer;
