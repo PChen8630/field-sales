@@ -38,6 +38,43 @@
       </div></div>`;
   }
 
+  // ---------- Searchable dealer picker: type a company, contact, city, phone, email or postal code ----------
+  const plain = (v) => FS.norm(String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  function DealerCombo({ value, onChange, placeholder, allowClear }) {
+    const db = useDB();
+    const [q, setQ] = useState(''), [editing, setEditing] = useState(false);
+    const index = useMemo(() => {
+      const byC = {}; db.contacts.forEach((k) => { (byC[k.customerId] = byC[k.customerId] || []).push(k); });
+      return db.customers.map((c) => {
+        const ks = (byC[c.id] || []).filter((k) => !k.left);
+        const who = [c.contactName, ...ks.map((k) => k.name)].filter(Boolean);
+        const hay = plain([c.name, c.city, c.province, c.postal, c.dealerId, c.contactEmail, ...ks.map((k) => k.email), ...who].join(' ')) + ' ' + [c.contactPhone, ...ks.map((k) => k.phone)].map((x) => String(x || '').replace(/\D/g, '')).join(' ');
+        return { c, name: plain(c.name), who: who.map((w) => ({ w, n: plain(w) })), hay };
+      });
+    }, [db.customers, db.contacts]);
+    const toks = plain(q).split(' ').filter(Boolean);
+    const results = useMemo(() => {
+      if (!toks.length) return [];
+      const out = [];
+      index.forEach((x) => {
+        if (!toks.every((t) => x.hay.includes(t))) return;
+        const score = (toks.every((t) => x.name.includes(t)) ? 0 : 10) + (x.name.startsWith(toks[0]) ? 0 : 3);
+        const via = toks.every((t) => x.name.includes(t)) ? null : (x.who.find((k) => toks.some((t) => k.n.includes(t))) || {}).w;
+        out.push({ c: x.c, score, via });
+      });
+      return out.sort((a, b) => a.score - b.score || a.c.name.localeCompare(b.c.name)).slice(0, 8);
+    }, [q, index]);
+    const pick = (id) => { onChange(id); setQ(''); setEditing(false); };
+    const c = value && db.customers.find((x) => x.id === value);
+    if (c && !editing) return html`<div class="combo-on"><span>🏢 <strong>${c.name}</strong>${c.city ? html` <span class="muted small">${c.city}</span>` : ''}</span>
+      <span class="row" style="gap:4px;flex-wrap:nowrap"><button type="button" class="sm" onClick=${() => setEditing(true)}>Change</button>${allowClear && html`<button type="button" class="sm ghost" onClick=${() => onChange('')} title="Remove">✕</button>`}</span></div>`;
+    return html`<div class="combo"><input type="search" autocomplete="off" autocorrect="off" spellcheck="false" autofocus=${editing} placeholder=${placeholder || 'Search company, contact, city or phone'} value=${q}
+        onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && results[0]) { e.preventDefault(); pick(results[0].c.id); } }} />
+      ${editing && html`<button type="button" class="sm ghost" onClick=${() => { setEditing(false); setQ(''); }}>Cancel</button>`}
+      ${results.length > 0 && html`<div class="combo-list">${results.map((r) => html`<button type="button" onClick=${() => pick(r.c.id)}><strong>${r.c.name}</strong> <span class="muted small">${r.c.city || ''}${r.c.province ? ', ' + r.c.province : ''}</span>${r.via && html`<div class="small muted">👤 ${r.via}</div>`}</button>`)}</div>`}
+      ${toks.length > 0 && !results.length && html`<div class="small muted" style="margin-top:4px">No dealer matches “${q}”.</div>`}</div>`;
+  }
+
   const PrioTag = ({ p }) => html`<span class=${'tag ' + (p || 'C')}>${p || 'C'}</span>`;
   const statusCls = { 'Active Customer': 'ok', 'Follow-up Needed': 'warn', 'Meeting Scheduled': 'blue', Inactive: '', Prospect: '' };
   const StatusTag = ({ s }) => s ? html`<span class=${'tag ' + (statusCls[s] || '')}>${s}</span>` : html`<span class="tag bad">No status</span>`;
@@ -185,12 +222,12 @@
 
   function ProjectForm({ project, onClose }) {
     const db = useDB();
-    const [v, , bind] = useForm({ stage: 'Lead', ...project });
+    const [v, setV, bind] = useForm({ stage: 'Lead', ...project });
     const save = () => { if (!v.customerId || !String(v.name || '').trim()) return alert('Account and opportunity name are required.'); Store.upsert('projects', v); UI.toast('Opportunity saved'); onClose(); };
     return html`<${Modal} title=${v.id ? 'Edit opportunity' : 'New opportunity'} onClose=${onClose}
       footer=${html`${v.id && html`<button class="danger" onClick=${() => { if (confirm('Delete this opportunity?')) { Store.remove('projects', v.id); onClose(); } }}>Delete</button>`}<span class="spacer"></span><button onClick=${onClose}>Cancel</button><button class="primary" onClick=${save}>Save</button>`}>
       <div class="form">
-        <label class="f full">Account<select ...${bind('customerId')}><option value="">— Choose —</option>${db.customers.slice().sort((a, b) => a.name.localeCompare(b.name)).map((c) => html`<option value=${c.id}>${c.name}${c.city ? ' — ' + c.city : ''}</option>`)}</select></label>
+        <label class="f full">Account<${DealerCombo} value=${v.customerId} onChange=${(id) => setV((o) => ({ ...o, customerId: id }))} /></label>
         <label class="f full">Opportunity / project name<input ...${bind('name')} placeholder="e.g. Halifax school board — 120 cameras" /></label>
         <label class="f">Products<input ...${bind('product')} placeholder="Cameras, NVR, access control…" /></label>
         <label class="f">Amount (CAD)<input type="number" min="0" step="100" ...${bind('amount', 'num')} /></label>
@@ -287,5 +324,5 @@
       </aside></div>`;
   }
 
-  G.UIX = { useDB, useUI, UI, Modal, MapView, PrioTag, StatusTag, GeoTag, ResTag, CustomerForm, VisitForm, ProjectForm, ContactForm, CustomerDrawer, PRIO_COLOR };
+  G.UIX = { useDB, useUI, UI, Modal, DealerCombo, MapView, PrioTag, StatusTag, GeoTag, ResTag, CustomerForm, VisitForm, ProjectForm, ContactForm, CustomerDrawer, PRIO_COLOR };
 })(window);

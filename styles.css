@@ -335,3 +335,12 @@ details.fold > .foldbody { background: var(--panel); border: 1px solid var(--lin
 }
 @media (max-width: 480px) { .quick > * { font-size: 12px; min-height: 62px; } .kpis.three .sub { display: none; } }
 @media print { .tabbar, .scrim { display: none !important; } }
+
+/* Searchable dealer picker */
+.combo { display: flex; flex-direction: column; gap: 4px; }
+.combo input { width: 100%; font-size: 16px; }
+.combo > .sm { align-self: flex-end; }
+.combo-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow-y: auto; max-height: 42vh; background: #fff; }
+.combo-list button { border: 0; border-radius: 0; text-align: left; display: block; padding: 11px 12px; border-bottom: 1px solid var(--line); white-space: normal; }
+.combo-list button:last-child { border-bottom: 0; }
+.combo-on { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--soft); border-radius: 8px; padding: 6px 6px 6px 10px; }
