@@ -347,7 +347,7 @@
     } else if (step === 'review' && plan) {
       const p = plan;
       body = html`<div class="stack talk-review">
-        <div class="card soft"><label class="f">Dealer ${p.heardAs && html`<span class="small muted">(heard “${p.heardAs}”)</span>`}${dealerSelect(p.dealerId, (v) => upd({ dealerId: v }))}</label>
+        <div class="card soft"><label class="f">Dealer ${p.heardAs && html`<span class="small muted">(heard “${p.heardAs}”)</span>`}${dealerSelect(p.dealerId, (v) => upd({ dealerId: v, confidence: v ? 'high' : 'low' }))}</label>
           ${(!p.dealerId || p.confidence === 'low') && html`<div class="warn-t small">⚠ Please check the dealer.</div>`}</div>
         ${p.questions.length > 0 && html`<div class="card soft warnbox"><strong>Not sure about:</strong><ul>${p.questions.map((q) => html`<li>${q}</li>`)}</ul></div>`}
         <div class="card soft"><label class="chk"><input type="checkbox" checked=${p.visit.on} onChange=${(e) => updV({ on: e.target.checked })} /> <strong>Log activity</strong></label>
