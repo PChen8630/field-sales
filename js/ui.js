@@ -65,13 +65,22 @@
       return out.sort((a, b) => a.score - b.score || a.c.name.localeCompare(b.c.name)).slice(0, 8);
     }, [q, index]);
     const pick = (id) => { onChange(id); setQ(''); setEditing(false); };
+    // Phones: select on touch-end (if the finger did not scroll) so a tap is never lost when the keyboard moves the layout.
+    const swipe = useRef(null);
+    const tap = (id) => ({
+      onMouseDown: (e) => e.preventDefault(),
+      onTouchStart: (e) => { const t = e.touches[0]; swipe.current = { x: t.clientX, y: t.clientY, moved: false }; },
+      onTouchMove: (e) => { const t = e.touches[0], s = swipe.current; if (s && (Math.abs(t.clientX - s.x) > 8 || Math.abs(t.clientY - s.y) > 8)) s.moved = true; },
+      onTouchEnd: (e) => { const s = swipe.current; swipe.current = null; if (s && !s.moved) { e.preventDefault(); pick(id); } },
+      onClick: () => pick(id),
+    });
     const c = value && db.customers.find((x) => x.id === value);
     if (c && !editing) return html`<div class="combo-on"><span>🏢 <strong>${c.name}</strong>${c.city ? html` <span class="muted small">${c.city}</span>` : ''}</span>
       <span class="row" style="gap:4px;flex-wrap:nowrap"><button type="button" class="sm" onClick=${() => setEditing(true)}>Change</button>${allowClear && html`<button type="button" class="sm ghost" onClick=${() => onChange('')} title="Remove">✕</button>`}</span></div>`;
     return html`<div class="combo"><input type="search" autocomplete="off" autocorrect="off" spellcheck="false" autofocus=${editing} placeholder=${placeholder || 'Search company, contact, city or phone'} value=${q}
         onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && results[0]) { e.preventDefault(); pick(results[0].c.id); } }} />
       ${editing && html`<button type="button" class="sm ghost" onClick=${() => { setEditing(false); setQ(''); }}>Cancel</button>`}
-      ${results.length > 0 && html`<div class="combo-list">${results.map((r) => html`<button type="button" onClick=${() => pick(r.c.id)}><strong>${r.c.name}</strong> <span class="muted small">${r.c.city || ''}${r.c.province ? ', ' + r.c.province : ''}</span>${r.via && html`<div class="small muted">👤 ${r.via}</div>`}</button>`)}</div>`}
+      ${results.length > 0 && html`<div class="combo-list">${results.map((r) => html`<button type="button" ...${tap(r.c.id)}><strong>${r.c.name}</strong> <span class="muted small">${r.c.city || ''}${r.c.province ? ', ' + r.c.province : ''}</span>${r.via && html`<div class="small muted">👤 ${r.via}</div>`}</button>`)}</div>`}
       ${toks.length > 0 && !results.length && html`<div class="small muted" style="margin-top:4px">No dealer matches “${q}”.</div>`}</div>`;
   }
 
